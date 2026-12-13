@@ -39,6 +39,7 @@ public class Main {
             System.out.println("12. Previous Song");
             System.out.println("13. Mark Song as Favorite");
             System.out.println("14. View Favorites");
+            System.out.println("15. Create My 5-Song Playlist");
             System.out.println("0. Exit");
             System.out.println("================================");
 
@@ -86,6 +87,9 @@ public class Main {
                     break;
                 case 14:
                     handleViewFavorites(playlist);
+                    break;
+                case 15:
+                    handleQuickCreatePlaylist(scanner, playlist);
                     break;
                 case 0:
                     System.out.println("Thank you for using Music Playlist Engine!");
@@ -356,5 +360,31 @@ public class Main {
             }
         }
         System.out.println("==========================");
+    }
+
+    /**
+     * Coordinates quick-creating and appending 5 songs to the playlist.
+     *
+     * @param scanner the terminal scanner
+     * @param playlist the local playlist
+     */
+    private static void handleQuickCreatePlaylist(Scanner scanner, Playlist playlist) {
+        System.out.println("\n===== CREATE MY 5-SONG PLAYLIST =====");
+        for (int i = 1; i <= 5; i++) {
+            System.out.println("Song " + i + " of 5:");
+            String title = InputHelper.readNonEmptyString(scanner, "Enter song title: ");
+            String artist = InputHelper.readNonEmptyString(scanner, "Enter artist name: ");
+            String duration;
+            while (true) {
+                duration = InputHelper.readString(scanner, "Enter duration (m:ss): ").trim();
+                if (isValidDuration(duration)) {
+                    break;
+                }
+                System.out.println("Invalid duration format! Please use m:ss format (e.g., 3:45).");
+            }
+            playlist.addSong(new Song(title, artist, duration));
+        }
+        System.out.println("5 songs added.");
+        playlist.displayPlaylist();
     }
 }
