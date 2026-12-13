@@ -40,6 +40,7 @@ public class Main {
             System.out.println("13. Mark Song as Favorite");
             System.out.println("14. View Favorites");
             System.out.println("15. Create My 5-Song Playlist");
+            System.out.println("16. Playlist Statistics");
             System.out.println("0. Exit");
             System.out.println("================================");
 
@@ -90,6 +91,9 @@ public class Main {
                     break;
                 case 15:
                     handleQuickCreatePlaylist(scanner, playlist);
+                    break;
+                case 16:
+                    playlist.displayStatistics();
                     break;
                 case 0:
                     System.out.println("Thank you for using Music Playlist Engine!");

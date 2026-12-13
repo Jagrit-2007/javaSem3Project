@@ -299,6 +299,87 @@ public class Playlist {
         }
         System.out.println("==========================");
     }
+
+    /**
+     * Displays read-only playlist statistics: total song count, longest song,
+     * shortest song, and total playlist duration.
+     * Songs with invalid m:ss durations are skipped for duration stats while still counted.
+     */
+    public void displayStatistics() {
+        if (songs.isEmpty()) {
+            System.out.println("Playlist is empty.");
+            return;
+        }
+
+        Song longestSong = null;
+        Song shortestSong = null;
+        int maxSeconds = -1;
+        int minSeconds = Integer.MAX_VALUE;
+        long totalSeconds = 0;
+
+        for (Song song : songs) {
+            int seconds = parseDurationToSeconds(song.getDuration());
+            if (seconds < 0) {
+                continue;
+            }
+            totalSeconds += seconds;
+            if (seconds > maxSeconds) {
+                maxSeconds = seconds;
+                longestSong = song;
+            }
+            if (seconds < minSeconds) {
+                minSeconds = seconds;
+                shortestSong = song;
+            }
+        }
+
+        System.out.println("\n===== PLAYLIST STATISTICS =====");
+        System.out.println("Total Songs: " + songs.size());
+        if (longestSong == null) {
+            System.out.println("Longest Song: No valid durations available.");
+            System.out.println("Shortest Song: No valid durations available.");
+            System.out.println("Total Duration: No valid durations available.");
+        } else {
+            System.out.println("Longest Song: " + longestSong);
+            System.out.println("Shortest Song: " + shortestSong);
+            System.out.println("Total Duration: " + formatTotalDuration(totalSeconds));
+        }
+        System.out.println("===============================");
+    }
+
+    /**
+     * Converts a duration string in m:ss format to total seconds.
+     *
+     * @param duration duration string (e.g. "3:45")
+     * @return total seconds, or -1 if invalid format
+     */
+    private int parseDurationToSeconds(String duration) {
+        if (duration == null) {
+            return -1;
+        }
+        String trimmed = duration.trim();
+        if (!trimmed.matches("^\\d+:[0-5]\\d$")) {
+            return -1;
+        }
+        String[] parts = trimmed.split(":");
+        try {
+            int minutes = Integer.parseInt(parts[0]);
+            int seconds = Integer.parseInt(parts[1]);
+            return minutes * 60 + seconds;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private String formatTotalDuration(long totalSeconds) {
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds % 3600) / 60;
+        long seconds = totalSeconds % 60;
+        if (hours > 0) {
+            return String.format("%d:%02d:%02d", hours, minutes, seconds);
+        }
+        return String.format("%d:%02d", minutes, seconds);
+    }
 }
 
 
