@@ -10,10 +10,12 @@ import java.util.List;
 public class Playlist {
 
     private final List<Song> songs;
+    private final List<Song> favorites;
     private int currentIndex = -1;
 
     public Playlist() {
         this.songs = new ArrayList<>();
+        this.favorites = new ArrayList<>();
     }
 
     /**
@@ -53,6 +55,7 @@ public class Playlist {
 
         int index = songNumber - 1;
         Song removedSong = songs.remove(index);
+        favorites.removeIf(fav -> fav == removedSong);
 
         if (songs.isEmpty()) {
             currentIndex = -1;
@@ -65,6 +68,38 @@ public class Playlist {
         }
 
         return removedSong;
+    }
+
+    /**
+     * Marks a song in the playlist as a favorite using a 1-based song number.
+     * Compares by object identity so duplicate song objects are tracked distinctly.
+     * Does not alter currentIndex or record playback.
+     *
+     * @param songNumber 1-based song number
+     * @return true if added to favorites, false if invalid, empty, or already a favorite
+     */
+    public boolean addFavorite(int songNumber) {
+        int index = songNumber - 1;
+        if (songs.isEmpty() || index < 0 || index >= songs.size()) {
+            return false;
+        }
+
+        Song target = songs.get(index);
+        for (Song fav : favorites) {
+            if (fav == target) {
+                return false;
+            }
+        }
+        return favorites.add(target);
+    }
+
+    /**
+     * Returns an unmodifiable view of the favorite songs.
+     *
+     * @return unmodifiable list of favorite songs
+     */
+    public List<Song> getFavorites() {
+        return Collections.unmodifiableList(favorites);
     }
 
     /**

@@ -37,6 +37,8 @@ public class Main {
             System.out.println("10. Search Playlist By Artist");
             System.out.println("11. Next Song");
             System.out.println("12. Previous Song");
+            System.out.println("13. Mark Song as Favorite");
+            System.out.println("14. View Favorites");
             System.out.println("0. Exit");
             System.out.println("================================");
 
@@ -78,6 +80,12 @@ public class Main {
                     break;
                 case 12:
                     handlePlayPrevious(playlist, recentlyPlayedManager);
+                    break;
+                case 13:
+                    handleMarkFavorite(scanner, playlist);
+                    break;
+                case 14:
+                    handleViewFavorites(playlist);
                     break;
                 case 0:
                     System.out.println("Thank you for using Music Playlist Engine!");
@@ -306,5 +314,47 @@ public class Main {
             System.out.println("Now Playing: " + previousSong);
             recentlyPlayedManager.recordPlay(previousSong);
         }
+    }
+
+    /**
+     * Coordinates marking a song in the playlist as a favorite.
+     *
+     * @param scanner the terminal scanner
+     * @param playlist the local playlist
+     */
+    private static void handleMarkFavorite(Scanner scanner, Playlist playlist) {
+        if (playlist.isEmpty()) {
+            System.out.println("Playlist is empty.");
+            return;
+        }
+
+        playlist.displayPlaylist();
+        int songNumber = InputHelper.readInt(scanner, "Enter song number to mark as favorite: ");
+        boolean added = playlist.addFavorite(songNumber);
+
+        if (!added) {
+            System.out.println("Invalid song number or already a favorite.");
+        } else {
+            Song song = playlist.getSongs().get(songNumber - 1);
+            System.out.println("Added to favorites: " + song);
+        }
+    }
+
+    /**
+     * Displays all favorite songs numbered from 1.
+     *
+     * @param playlist the local playlist
+     */
+    private static void handleViewFavorites(Playlist playlist) {
+        List<Song> favorites = playlist.getFavorites();
+        System.out.println("\n===== FAVORITE SONGS =====");
+        if (favorites.isEmpty()) {
+            System.out.println("No favorite songs yet.");
+        } else {
+            for (int i = 0; i < favorites.size(); i++) {
+                System.out.println((i + 1) + ". " + favorites.get(i));
+            }
+        }
+        System.out.println("==========================");
     }
 }
