@@ -77,6 +77,16 @@ public class Song {
         return duration;
     }
 
+    /**
+     * Checks whether a duration string matches the standard {@code m:ss} format.
+     *
+     * @param duration duration text to validate
+     * @return true if non-null and formatted as {@code m:ss} with seconds in 00..59
+     */
+    public static boolean isValidDurationFormat(String duration) {
+        return duration != null && duration.trim().matches("^\\d+:[0-5]\\d$");
+    }
+
     @Override
     public boolean equals(Object obj) {
         if (this == obj) {

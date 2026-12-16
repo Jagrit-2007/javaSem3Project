@@ -8,15 +8,55 @@ A terminal-based Java application for discovering, organizing, playing, and pers
 
 Originally, the Music Playlist Engine managed a single in-memory `Playlist`, an in-memory `RecentlyPlayedManager`, and four hardcoded demo songs that reset on every launch.
 
-With MySQL JDBC integration:
+With MySQL JDBC integration and a layered architecture (`Main → Services → DAOs → MySQL`):
 - Songs, multiple playlists, track ordering, per-playlist favorites, and playback history persist across application restarts in a relational MySQL database (`music_playlist_engine`).
-- All database access is separated into the `org.example.db` package (`DatabaseConfig`, `DatabaseConnectionManager`, `DatabaseException`, `DatabaseInitializer`, `SongDao`, `PlaylistDao`, `RecentlyPlayedDao`).
+- [`Main`](src/main/java/org/example/Main.java) acts strictly as a lightweight terminal coordinator and menu router (`0`–`23`).
+- Business coordination and in-memory/database state synchronization live in `org.example.service` (`SongService`, `PlaylistService`, `RecentlyPlayedService`).
+- All JDBC persistence, SQL queries, transactions, and connection/schema management live in `org.example.db` (`DatabaseConfig`, `DatabaseConnectionManager`, `DatabaseException`, `DatabaseInitializer`, `SongDao`, `PlaylistDao`, `RecentlyPlayedDao`).
 - All queries use `PreparedStatement`, `try-with-resources`, and explicit JDBC transactions (`setAutoCommit(false)`, `commit()`, `rollback()`).
-- Existing menu workflows (`0`–`16`) remain preserved while adding multi-playlist and song library CRUD features (`17`–`23`).
 
 ---
 
-## 2. Features of the Music Playlist Engine
+## 2. Project Directory Structure
+
+```text
+javaSem3Project/
+├── config/
+│   └── db.properties.example                  # Sample external MySQL configuration
+├── database/
+│   └── music_playlist_engine.sql              # Single idempotent MySQL schema + seed script
+├── pom.xml                                    # Maven configuration (Java 22, Gson, MySQL Connector/J, JUnit 5)
+├── README.md
+└── src/
+    ├── main/java/org/example/
+    │   ├── APITest.java                       # Manual MusicBrainz API test utility
+    │   ├── InputHelper.java                   # Safe Scanner input parsing utilities
+    │   ├── Main.java                          # Entry point, initialization, terminal menu loop, routing, shutdown
+    │   ├── MusicAPI.java                      # MusicBrainz REST API client
+    │   ├── Playlist.java                      # Playlist domain model, playback cursor, local search, stats
+    │   ├── RecentlyPlayedManager.java         # Bounded newest-first playback history model
+    │   ├── Song.java                          # Immutable Song domain model & m:ss duration format validator
+    │   ├── db/
+    │   │   ├── DatabaseConfig.java            # Externalized DB settings loader & validator
+    │   │   ├── DatabaseConnectionManager.java # DriverManager connection factory & health check
+    │   │   ├── DatabaseException.java         # Typed exception mapping SQL states & MySQL error codes
+    │   │   ├── DatabaseInitializer.java       # Startup schema readiness check & isolated test DB helper
+    │   │   ├── PlaylistDao.java               # Playlist & playlist_songs JDBC DAO + transactions
+    │   │   ├── RecentlyPlayedDao.java         # recently_played JDBC DAO
+    │   │   └── SongDao.java                   # songs catalog JDBC DAO
+    │   └── service/
+    │       ├── PlaylistService.java           # Playlist operations & DB/memory synchronization
+    │       ├── RecentlyPlayedService.java     # Playback history persistence & memory sync
+    │       └── SongService.java               # Song catalog validation, CRUD & online search delegation
+    └── test/java/org/example/
+        ├── MySqlIntegrationTest.java          # Live MySQL JDBC tests (against music_playlist_engine_test)
+        ├── PlaylistEngineUnitTest.java        # Independent domain, config, SQL parser & DAO guard unit tests
+        └── ServiceAndMenuWorkflowUnitTest.java# Unit tests for services & terminal menu workflows
+```
+
+---
+
+## 3. Features of the Music Playlist Engine
 
 ### Original Features Preserved & Enhanced with MySQL Persistence
 - **Online Song Search & Import (`MusicAPI`):** Search MusicBrainz recordings by title or artist with HTTP timeouts, rate-limit error handling, Lucene query escaping, and direct persistence into MySQL when added to a playlist.
@@ -29,14 +69,14 @@ With MySQL JDBC integration:
 - **5-Song Quick Create:** Prompt for 5 songs and persist the batch atomically to MySQL in a single transaction.
 - **Playlist Statistics:** Displays total song count, longest song, shortest song, and formatted total playlist duration.
 
-### Newly Introduced Multi-Playlist & Library Features
+### Multi-Playlist & Library Features
 - **Multi-Playlist Management:** View all playlists with song counts, switch the active playlist, create new playlists with descriptions, rename/update playlists, and delete playlists safely (with confirmation).
 - **Shared Song Library CRUD:** Browse all persisted songs across the `songs` catalog, add existing catalog songs to the active playlist, edit song title/artist/duration (`m:ss`), and delete songs permanently from the catalog (cascading via foreign keys).
 - **Externalized DB Configuration & Startup Verification:** Loads MySQL credentials from environment variables, JVM properties, or an external properties file without hardcoded secrets, and reports connection/schema errors gracefully.
 
 ---
 
-## 3. Complete Terminal Menu Functionality
+## 4. Complete Terminal Menu Functionality
 
 | Option | Exact Menu Label | Description |
 |---|---|---|
@@ -67,71 +107,31 @@ With MySQL JDBC integration:
 
 ---
 
-## 4. MySQL Database Design
+## 5. MySQL Database Design & Single SQL File
 
 - **RDBMS:** MySQL 8.0+ (`InnoDB`, `utf8mb4` / `utf8mb4_unicode_ci`).
 - **Database Name:** `music_playlist_engine` (production/app), `music_playlist_engine_test` (dedicated isolated test database).
-- **SQL Script:** [`database/music_playlist_engine.sql`](database/music_playlist_engine.sql) — safe and idempotent (`CREATE DATABASE IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `INSERT IGNORE`, and guarded history seeding; contains zero destructive `DROP` or `TRUNCATE` statements).
-
----
-
-## 5. Database Schema & Relationships
+- **Single SQL Script:** [`database/music_playlist_engine.sql`](database/music_playlist_engine.sql) — safe and idempotent (`CREATE DATABASE IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `INSERT IGNORE`, and guarded history seeding; contains zero destructive `DROP` or `TRUNCATE` statements).
 
 ### Tables
 
-1. **`songs`**
-   - `song_id` (`INT AUTO_INCREMENT PRIMARY KEY`)
-   - `title` (`VARCHAR(255) NOT NULL`)
-   - `artist` (`VARCHAR(255) NOT NULL`)
-   - `duration` (`VARCHAR(20) NOT NULL`) — stores `m:ss` (e.g., `4:23`) or `"Unknown"` for MusicBrainz tracks without length metadata.
-   - `created_at`, `updated_at` (`TIMESTAMP`)
-   - Constraints & indexes: `CHECK` constraints requiring non-blank `title`, `artist`, and `duration`; `UNIQUE KEY uq_songs_identity (title, artist, duration)`; `idx_songs_title`; `idx_songs_artist`.
-
-2. **`playlists`**
-   - `playlist_id` (`INT AUTO_INCREMENT PRIMARY KEY`)
-   - `name` (`VARCHAR(150) NOT NULL`)
-   - `description` (`VARCHAR(500) NOT NULL DEFAULT ''`)
-   - `created_at`, `updated_at` (`TIMESTAMP`)
-   - Constraints: `CHECK` constraint requiring non-blank `name`; `UNIQUE KEY uq_playlists_name (name)`.
-
-3. **`playlist_songs`** (M:N Junction Table)
-   - `playlist_id` (`INT NOT NULL`), `song_id` (`INT NOT NULL`) — composite `PRIMARY KEY (playlist_id, song_id)`.
-   - `position` (`INT NOT NULL`, `CHECK (position >= 1)`).
-   - `is_favorite` (`BOOLEAN NOT NULL DEFAULT FALSE`).
-   - `added_at` (`TIMESTAMP`).
-   - Foreign keys:
-     - `fk_playlist_songs_playlist`: `playlist_id` -> `playlists(playlist_id)` (`ON DELETE CASCADE ON UPDATE CASCADE`).
-     - `fk_playlist_songs_song`: `song_id` -> `songs(song_id)` (`ON DELETE CASCADE ON UPDATE CASCADE`).
-   - Indexes: `idx_playlist_songs_song (song_id)`, `idx_playlist_songs_order (playlist_id, position)`.
-
-4. **`recently_played`** (Event Log)
-   - `play_id` (`BIGINT AUTO_INCREMENT PRIMARY KEY`)
-   - `song_id` (`INT NOT NULL`) — `fk_recently_played_song` referencing `songs(song_id)` (`ON DELETE CASCADE ON UPDATE CASCADE`).
-   - `playlist_id` (`INT NULL`) — `fk_recently_played_playlist` referencing `playlists(playlist_id)` (`ON DELETE SET NULL ON UPDATE CASCADE`).
-   - `played_at` (`TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`).
-   - Indexes: `idx_recently_played_lookup (played_at DESC, play_id DESC)`, `idx_recently_played_song (song_id)`.
+1. **`songs`** — `song_id` (PK), `title`, `artist`, `duration`, `created_at`, `updated_at`; non-blank `CHECK` constraints, `UNIQUE (title, artist, duration)`, and title/artist indexes.
+2. **`playlists`** — `playlist_id` (PK), `name` (UNIQUE, non-blank `CHECK`), `description`, `created_at`, `updated_at`.
+3. **`playlist_songs`** — composite PK `(playlist_id, song_id)`, `position` (`CHECK (position >= 1)`), `is_favorite`, `added_at`; cascading FKs to `playlists` and `songs`; order and song indexes.
+4. **`recently_played`** — `play_id` (PK), `song_id` (FK `ON DELETE CASCADE`), `playlist_id` (FK `ON DELETE SET NULL`), `played_at`; lookup index on `(played_at DESC, play_id DESC)`.
 
 ### Seeded Sample Data
-
-Executing `database/music_playlist_engine.sql` seeds:
-- **8 sample songs:** *Perfect*, *Shape of You*, *Believer*, *Blinding Lights*, *Bohemian Rhapsody*, *Levitating*, *Viva La Vida*, *Starboy*.
-- **3 sample playlists:** `My Playlist` (5 songs, 2 favorites), `Workout Energy` (4 songs, 1 favorite), and `Classic & Chill` (3 songs, 1 favorite).
-- **2 initial `recently_played` rows** (inserted only when `recently_played` is empty).
+Executing `database/music_playlist_engine.sql` seeds 8 sample songs, 3 sample playlists (`My Playlist`, `Workout Energy`, `Classic & Chill`), playlist-song memberships with favorites, and 2 initial `recently_played` rows (inserted only when `recently_played` is empty).
 
 ---
 
-## 6. SQL File Execution Instructions
+## 6. SQL File Execution & MySQL Setup
 
 Execute [`database/music_playlist_engine.sql`](database/music_playlist_engine.sql) before launching the application for the first time.
 
 **MySQL CLI (password-authenticated user):**
 ```bash
 mysql -u root -p < database/music_playlist_engine.sql
-```
-
-**Ubuntu MySQL (`auth_socket` for `root@localhost`):**
-```bash
-sudo mysql < database/music_playlist_engine.sql
 ```
 
 **MySQL Workbench:** Open `database/music_playlist_engine.sql` (`File -> Open SQL Script`) and execute it.
@@ -163,13 +163,6 @@ Default JDBC URL format (when `DB_URL` is omitted):
 jdbc:mysql://localhost:3306/music_playlist_engine?sslMode=PREFERRED&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
 ```
 
-### Option A: Environment Variables
-```bash
-export DB_USER="music_user"
-export DB_PASSWORD="YourStrongPassword!"
-```
-
-### Option B: Properties File
 ```bash
 cp config/db.properties.example config/db.properties
 # Edit config/db.properties with your MySQL username and password
@@ -179,27 +172,39 @@ cp config/db.properties.example config/db.properties
 
 ---
 
-## 8. JDBC Architecture
+## 8. Application & JDBC Architecture
 
-- **Configuration & Connection Layer:**
-  - `DatabaseConfig`: External config loading, validation, password masking (`toString()`), and isolated test-DB URL rewriting (`withDatabaseName`).
-  - `DatabaseConnectionManager`: Opens MySQL Connector/J connections via `DriverManager` with a 5-second login timeout and `verifyConnection()`.
-  - `DatabaseException`: Checked exception translating SQL states and MySQL vendor codes (`1062` duplicate, `1451`/`1452`/`3819` constraints, `1049`/`1146` missing schema/tables, `1045`/`1698`/`2002`/`2003` connection/auth failures).
-  - `DatabaseInitializer`: Verifies schema presence via `DatabaseMetaData`, parses SQL scripts safely, and provisions `music_playlist_engine_test` for isolated integration testing without modifying `music_playlist_engine`.
-- **DAO Layer (`PreparedStatement` + `try-with-resources` + Transactions):**
-  - `SongDao`: CRUD and `LIKE`-escaped search on `songs`, plus transactional `findOrInsertSong`.
-  - `PlaylistDao`: CRUD on `playlists` plus transactional `addSongToPlaylist`, `addNewOrExistingSongToPlaylist`, `addSongsToPlaylistBatch`, `removeSongFromPlaylist` (with contiguous position compaction), `updatePlaylistOrder`, and `markFavorite`.
-  - `RecentlyPlayedDao`: Inserts and retrieves newest-first playback events in `recently_played`.
-- **Terminal Coordination (`Main`):** Delegates all persistence calls to the DAOs, refreshes active in-memory `Playlist` / `RecentlyPlayedManager` state cleanly, and keeps domain logic decoupled from SQL.
+Dependency flow: **`Main` → `Service Layer` → `DAO Layer` → `MySQL`**
+
+- **Coordinator Layer (`org.example.Main`):**
+  - Application entry point (`main`), startup DB verification, service/session initialization, terminal menu loop, menu selection routing (`0`–`23`), terminal prompts/output formatting, and clean scanner shutdown.
+- **Domain Models (`org.example`):**
+  - `Song`: Immutable track model, case-insensitive identity equality, and `m:ss` duration format validation (`isValidDurationFormat`).
+  - `Playlist`: Ordered songs, favorites tracking, playback cursor (`currentIndex`), circular navigation, shuffle, local search, statistics, and `syncWithDatabase`.
+  - `RecentlyPlayedManager`: Bounded newest-first `ArrayDeque` playback history.
+  - `MusicAPI` / `InputHelper`: MusicBrainz REST client and safe terminal input parsing.
+- **Service Layer (`org.example.service`):**
+  - `SongService`: Validates manual song input (`createValidatedSong`), delegates online search (`MusicAPI`), and coordinates catalog CRUD through `SongDao`.
+  - `PlaylistService`: Selects the initial active playlist, refreshes in-memory `Playlist` state from MySQL, coordinates adding/batching/removing/shuffling/favoriting tracks across `Playlist` and `PlaylistDao`, and recovers in-memory state if persistence fails.
+  - `RecentlyPlayedService`: Synchronizes `RecentlyPlayedManager` with `RecentlyPlayedDao` on startup/refresh and records playback events.
+- **Database Layer (`org.example.db`):**
+  - `DatabaseConfig`, `DatabaseConnectionManager`, `DatabaseException`, `DatabaseInitializer`: External configuration, `DriverManager` connections, SQL error translation, and schema verification.
+  - `SongDao`, `PlaylistDao`, `RecentlyPlayedDao`: Parameterized `PreparedStatement` queries, `try-with-resources`, and explicit JDBC transactions (`setAutoCommit(false)`, `commit()`, `rollback()`).
+
+### JDBC Workflow
+1. `Main.main` loads `DatabaseConfig.loadDefault()`, initializes `DatabaseConnectionManager`, and verifies tables with `DatabaseInitializer.verifyDatabaseReady`.
+2. `Main.runApplication` constructs DAOs and injects them into `SongService`, `PlaylistService`, and `RecentlyPlayedService`, loading the initial playlist and playback history.
+3. Terminal menu actions prompt via `InputHelper` and invoke service methods, which coordinate domain objects and DAOs so MySQL and in-memory state remain synchronized.
 
 ---
 
 ## 9. Build & Execution Commands
 
 ### Prerequisites
-- **Java:** JDK 22+ (configured in [`pom.xml`](pom.xml); compiled and verified on OpenJDK 25.0.5.1).
-- **Maven:** Apache Maven 3.9+. (If `mvn` is not on your `PATH`, use the bundled Maven script `/home/jagrit/.vscode/extensions/oracle.oracle-java-27.0.1/nbcode/java/maven/bin/mvn.sh`.)
-- **Dependencies:** `com.mysql:mysql-connector-j:8.3.0`, `com.google.code.gson:gson:2.11.0`, `org.junit.jupiter:junit-jupiter:5.10.2` (`test`).
+- **Java:** JDK 22+ (configured in [`pom.xml`](pom.xml)).
+- **Database:** MySQL 8.0+ (`mysql-connector-j:8.3.0`).
+- **Libraries:** Google Gson (`2.11.0`), JUnit Jupiter (`5.10.2`, test scope).
+- **Maven:** Apache Maven 3.9+ (or standard `javac`/`java` with `gson-2.11.0.jar` and `mysql-connector-j-8.3.0.jar` on the classpath).
 
 ### Build
 ```bash
@@ -217,14 +222,15 @@ java -cp "target/classes:$(cat target/classpath.txt)" org.example.Main
 ## 10. Automated Testing Instructions
 
 Tests are divided into:
-- [`PlaylistEngineUnitTest`](src/test/java/org/example/PlaylistEngineUnitTest.java) (15 independent unit/component tests: domain models, compatibility, SQL parser/safety checks, `DatabaseConfig`, `DatabaseException` classification, DAO input guards, and unreachable-server connection handling).
+- [`PlaylistEngineUnitTest`](src/test/java/org/example/PlaylistEngineUnitTest.java) (15 unit/component tests: domain models, compatibility, SQL parser/safety checks, `DatabaseConfig`, `DatabaseException` classification, DAO input guards, and unreachable-server connection handling).
+- [`ServiceAndMenuWorkflowUnitTest`](src/test/java/org/example/ServiceAndMenuWorkflowUnitTest.java) (6 unit tests: `SongService`, `PlaylistService`, `RecentlyPlayedService`, duration/favorite domain helpers, online search options `1`–`2` routing/import, and end-to-end terminal menu workflows across options `0`–`23` using in-memory DAO stubs).
 - [`MySqlIntegrationTest`](src/test/java/org/example/MySqlIntegrationTest.java) (8 end-to-end MySQL JDBC tests against `music_playlist_engine_test` covering CRUD, transactions/rollbacks, FK cascades, duplicates, SQL injection safety, connection failure against MySQL, and restart persistence).
 
 ### Run Independent Unit Tests Only (When No MySQL Credentials Are Configured)
 ```bash
 mvn clean test
 ```
-> Without MySQL test credentials configured, the 15 tests in `PlaylistEngineUnitTest` execute and the 8 tests in `MySqlIntegrationTest` are skipped via `@EnabledIf("isMySqlTestConfigured")`.
+> Without MySQL test credentials configured, the 21 unit tests in `PlaylistEngineUnitTest` and `ServiceAndMenuWorkflowUnitTest` execute and the 8 tests in `MySqlIntegrationTest` are skipped via `@EnabledIf("isMySqlTestConfigured")`.
 
 ### Run Full Suite Including Live MySQL Integration Tests
 ```bash

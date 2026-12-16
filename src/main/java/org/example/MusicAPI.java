@@ -27,9 +27,11 @@ public class MusicAPI {
     private static final int RESULT_LIMIT = 10;
     private static final int MAX_KEYWORD_LENGTH = 200;
 
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
+    private static final class HttpClientHolder {
+        private static final HttpClient INSTANCE = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+    }
 
     /**
      * Searches MusicBrainz for songs by title or artist.
@@ -71,7 +73,7 @@ public class MusicAPI {
                     .GET()
                     .build();
 
-            HttpResponse<String> response = HTTP_CLIENT.send(
+            HttpResponse<String> response = HttpClientHolder.INSTANCE.send(
                     request,
                     HttpResponse.BodyHandlers.ofString()
             );

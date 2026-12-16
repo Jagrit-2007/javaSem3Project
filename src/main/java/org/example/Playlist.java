@@ -191,12 +191,24 @@ public class Playlist {
         }
 
         Song target = songs.get(index);
-        for (Song fav : favorites) {
-            if (fav == target) {
-                return false;
-            }
+        if (containsByReference(favorites, target)) {
+            return false;
         }
         return favorites.add(target);
+    }
+
+    /**
+     * Checks whether the song at the given 1-based track number is marked as favorite.
+     *
+     * @param songNumber 1-based song number
+     * @return true if valid and marked as favorite
+     */
+    public boolean isFavorite(int songNumber) {
+        int index = songNumber - 1;
+        if (songs.isEmpty() || index < 0 || index >= songs.size()) {
+            return false;
+        }
+        return containsByReference(favorites, songs.get(index));
     }
 
     /**
@@ -263,7 +275,7 @@ public class Playlist {
         return songs.get(index);
     }
 
-        /**
+    /**
      * Moves to the next song. Circular navigation.
      * If no song is selected, selects the first song.
      * Does not print output and does not update recently played history.
@@ -342,20 +354,6 @@ public class Playlist {
         }
         return results;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     /**
      * Randomly reorders the songs in the playlist.
@@ -460,14 +458,10 @@ public class Playlist {
      * @return total seconds, or -1 if invalid format
      */
     private int parseDurationToSeconds(String duration) {
-        if (duration == null) {
+        if (!Song.isValidDurationFormat(duration)) {
             return -1;
         }
-        String trimmed = duration.trim();
-        if (!trimmed.matches("^\\d+:[0-5]\\d$")) {
-            return -1;
-        }
-        String[] parts = trimmed.split(":");
+        String[] parts = duration.trim().split(":");
         try {
             int minutes = Integer.parseInt(parts[0]);
             int seconds = Integer.parseInt(parts[1]);
@@ -487,7 +481,3 @@ public class Playlist {
         return String.format("%d:%02d", minutes, seconds);
     }
 }
-
-
-
-
