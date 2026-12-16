@@ -3,19 +3,125 @@ package org.example;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
- * Manages the local playlist and its songs.
+ * Manages a playlist and its songs.
  */
 public class Playlist {
 
+    private Integer id;
+    private String name;
+    private String description;
     private final List<Song> songs;
     private final List<Song> favorites;
     private int currentIndex = -1;
 
     public Playlist() {
+        this(null, "My Playlist", "");
+    }
+
+    public Playlist(Integer id, String name, String description) {
+        Objects.requireNonNull(name, "Playlist name cannot be null");
+        String trimmedName = name.trim();
+        if (trimmedName.isEmpty()) {
+            throw new IllegalArgumentException("Playlist name cannot be blank");
+        }
+        this.id = id;
+        this.name = trimmedName;
+        this.description = description == null ? "" : description.trim();
         this.songs = new ArrayList<>();
         this.favorites = new ArrayList<>();
+    }
+
+    public Integer getId() {
+        return id;
+    }
+
+    public void setId(Integer id) {
+        this.id = id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        Objects.requireNonNull(name, "Playlist name cannot be null");
+        String trimmed = name.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("Playlist name cannot be blank");
+        }
+        this.name = trimmed;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description == null ? "" : description.trim();
+    }
+
+    /**
+     * Replaces the playlist's in-memory songs and favorites with fresh database state
+     * while preserving the currently playing song cursor if that song still exists.
+     *
+     * @param loadedSongs ordered songs loaded from the database
+     * @param loadedFavorites subset of loadedSongs marked as favorites
+     */
+    public void syncWithDatabase(List<Song> loadedSongs, List<Song> loadedFavorites) {
+        Song previousCurrent = getCurrentSong();
+        this.songs.clear();
+        this.favorites.clear();
+
+        if (loadedSongs != null) {
+            for (Song song : loadedSongs) {
+                if (song != null) {
+                    this.songs.add(song);
+                }
+            }
+        }
+
+        if (loadedFavorites != null) {
+            for (Song fav : loadedFavorites) {
+                if (fav == null) {
+                    continue;
+                }
+                for (Song member : this.songs) {
+                    if (matchesSong(member, fav) && !containsByReference(this.favorites, member)) {
+                        this.favorites.add(member);
+                        break;
+                    }
+                }
+            }
+        }
+
+        this.currentIndex = -1;
+        if (previousCurrent != null) {
+            for (int i = 0; i < this.songs.size(); i++) {
+                if (matchesSong(this.songs.get(i), previousCurrent)) {
+                    this.currentIndex = i;
+                    break;
+                }
+            }
+        }
+    }
+
+    private static boolean matchesSong(Song a, Song b) {
+        if (a.getId() != null && b.getId() != null) {
+            return a.getId().equals(b.getId());
+        }
+        return a == b || a.equals(b);
+    }
+
+    private static boolean containsByReference(List<Song> list, Song target) {
+        for (Song item : list) {
+            if (item == target) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -285,7 +391,7 @@ public class Playlist {
      * If a song is currently selected/playing, marks it with "  <-- Now Playing".
      */
     public void displayPlaylist() {
-        System.out.println("\n===== LOCAL PLAYLIST =====");
+        System.out.println("\n===== LOCAL PLAYLIST: " + name + " =====");
         if (songs.isEmpty()) {
             System.out.println("Your playlist is empty!");
         } else {

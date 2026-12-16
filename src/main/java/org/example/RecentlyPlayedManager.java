@@ -49,6 +49,26 @@ public class RecentlyPlayedManager {
     }
 
     /**
+     * Replaces the in-memory history with a pre-ordered list of songs (newest first),
+     * keeping at most {@code maximumHistorySize} entries.
+     *
+     * @param songsNewestFirst songs ordered from most recently played to oldest
+     */
+    public void replaceHistoryNewestFirst(List<Song> songsNewestFirst) {
+        recentlyPlayed.clear();
+        if (songsNewestFirst == null) {
+            return;
+        }
+        int limit = Math.min(songsNewestFirst.size(), maximumHistorySize);
+        for (int i = 0; i < limit; i++) {
+            Song song = songsNewestFirst.get(i);
+            if (song != null) {
+                recentlyPlayed.addLast(song);
+            }
+        }
+    }
+
+    /**
      * Returns an unmodifiable snapshot list of recently played songs, newest first.
      *
      * @return unmodifiable list snapshot of recent songs

@@ -1,0 +1,13 @@
+# ============================================================================
+# Music Playlist Engine - MySQL Database Configuration Template
+# ============================================================================
+# Copy this file to config/db.properties and fill in your MySQL credentials.
+# Never commit config/db.properties with real passwords to version control.
+# Environment variables (DB_URL, DB_USER, DB_PASSWORD or MUSIC_DB_*) override
+# values in this file.
+# ============================================================================
+
+db.url=jdbc:mysql://localhost:3306/music_playlist_engine?sslMode=PREFERRED&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+db.user=your_mysql_username
+db.password=your_mysql_password
+db.autoInit=false

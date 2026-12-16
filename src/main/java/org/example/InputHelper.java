@@ -17,6 +17,9 @@ public class InputHelper {
     public static int readInt(Scanner scanner, String prompt) {
         while (true) {
             System.out.print(prompt);
+            if (!scanner.hasNextLine()) {
+                return 0;
+            }
             String line = scanner.nextLine().trim();
             try {
                 return Integer.parseInt(line);

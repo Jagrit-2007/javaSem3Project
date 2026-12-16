@@ -1,5 +1,6 @@
 package org.example;
 
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -7,18 +8,61 @@ import java.util.Objects;
  */
 public class Song {
 
+    private final Integer id;
     private final String title;
     private final String artist;
     private final String duration;
 
     public Song(String title, String artist, String duration) {
+        this((Integer) null, title, artist, duration);
+    }
+
+    public Song(int id, String title, String artist, String duration) {
+        this(Integer.valueOf(validateId(id)), title, artist, duration);
+    }
+
+    private Song(Integer id, String title, String artist, String duration) {
         Objects.requireNonNull(title, "Title cannot be null");
         Objects.requireNonNull(artist, "Artist cannot be null");
         Objects.requireNonNull(duration, "Duration cannot be null");
 
-        this.title = title.trim();
-        this.artist = artist.trim();
-        this.duration = duration.trim();
+        String trimmedTitle = title.trim();
+        String trimmedArtist = artist.trim();
+        String trimmedDuration = duration.trim();
+
+        if (trimmedTitle.isEmpty()) {
+            throw new IllegalArgumentException("Title cannot be blank");
+        }
+        if (trimmedArtist.isEmpty()) {
+            throw new IllegalArgumentException("Artist cannot be blank");
+        }
+        if (trimmedDuration.isEmpty()) {
+            throw new IllegalArgumentException("Duration cannot be blank");
+        }
+
+        this.id = id;
+        this.title = trimmedTitle;
+        this.artist = trimmedArtist;
+        this.duration = trimmedDuration;
+    }
+
+    private static int validateId(int id) {
+        if (id <= 0) {
+            throw new IllegalArgumentException("Song ID must be greater than 0");
+        }
+        return id;
+    }
+
+    public Integer getId() {
+        return id;
+    }
+
+    public boolean hasId() {
+        return id != null;
+    }
+
+    public Song withId(int id) {
+        return new Song(id, title, artist, duration);
     }
 
     public String getTitle() {
@@ -31,6 +75,28 @@ public class Song {
 
     public String getDuration() {
         return duration;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof Song other)) {
+            return false;
+        }
+        return title.equalsIgnoreCase(other.title)
+                && artist.equalsIgnoreCase(other.artist)
+                && duration.equalsIgnoreCase(other.duration);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(
+                title.toLowerCase(Locale.ROOT),
+                artist.toLowerCase(Locale.ROOT),
+                duration.toLowerCase(Locale.ROOT)
+        );
     }
 
     @Override
